@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Editor do site</title>
+<!--
+  EDITOR DO SITE
+  Abra em https://feraul.github.io/editor.html
+  Ele lê o data.js, mostra formulários e a prévia, e gera o data.js novo.
+  Só quem entra na conta do GitHub dona do repositório consegue publicar.
+-->
+<style>
+:root{color-scheme:light;--ink:#16323d;--deep:#134b63;--pale:#dcebf0;--paper:#f6f8f8;--line:#b9cfd7;--mute:#41606c;--amber:#f0b04f;--red:#a3341f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100dvh;display:grid;grid-template-rows:auto 1fr;background:var(--paper);color:var(--ink);font:16px/1.45 'Segoe UI',system-ui,Arial,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 13px;min-height:40px}
+button:hover:not(:disabled){background:var(--pale)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--amber);outline-offset:1px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--deep);padding:10px 16px}
+header h1{font-size:20px;margin:0;color:#fff}#state{color:#d5e6ec;font-size:14px;margin-right:auto;padding-left:8px}
+.go{background:var(--amber);border-color:var(--amber);font-weight:700}.go:hover:not(:disabled){background:#ffc56b}
+main{display:grid;grid-template-columns:minmax(340px,44%) 1fr;min-height:0}
+#form{overflow:auto;padding:14px 16px 60px;border-right:1px solid var(--line)}
+#view{display:grid;grid-template-rows:auto 1fr;min-height:0;background:#cfdde2}
+.bar{display:flex;align-items:center;gap:8px;padding:8px 14px;font-size:14px;color:var(--mute)}.bar span{margin-right:auto}
+.bar button[aria-pressed=true]{background:var(--deep);color:#fff}
+#stage{overflow:hidden;position:relative}iframe{border:0;background:#fff;display:block;transform-origin:0 0;position:absolute;top:0}
+details{background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+summary{cursor:pointer;padding:11px 14px;font-weight:600;overflow-wrap:anywhere}summary small{font-weight:400;color:var(--mute)}
+details>.b{padding:2px 14px 14px}details details{background:var(--paper)}details details summary{font-weight:400}
+label{display:block;margin:10px 0 3px;font-weight:600;font-size:14.5px}label small{display:block;font-weight:400;color:var(--mute);font-size:13.5px}
+input:not([type=checkbox]):not([type=file]),textarea{width:100%;border:1px solid #8fb0bc;border-radius:7px;padding:8px 10px;background:#fff}
+textarea{resize:vertical;field-sizing:content;min-height:42px;max-height:320px}.eq textarea{font-family:Consolas,Menlo,monospace;font-size:14px}
+label.chk{display:flex;gap:9px;align-items:center}input[type=checkbox]{width:20px;height:20px}
+.pick{display:flex;gap:8px}.pick button{flex:none}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.acts button{font-size:14px;min-height:36px;padding:5px 11px}
+.del{color:var(--red)}.add{width:100%;border-style:dashed;color:var(--deep);font-weight:600}
+.line{display:grid;grid-template-columns:1fr auto auto;gap:6px;margin-bottom:8px;align-items:start}.line button{padding:6px 10px}
+.hit{outline:3px solid var(--amber);outline-offset:2px}
+dialog{border:0;border-radius:12px;max-width:600px;width:calc(100vw - 32px);padding:22px 26px;color:var(--ink)}dialog::backdrop{background:rgba(8,32,42,.6)}
+dialog h2{margin:0 0 10px;font-size:22px}dialog li{margin-bottom:12px}dialog ol{padding-left:22px}
+a.btn{display:inline-block;margin:6px 6px 0 0;background:var(--deep);color:#fff;text-decoration:none;border-radius:8px;padding:9px 15px;font-weight:600}
+.end{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;background:var(--paper);font-size:14px}
+#tabs{display:none}
+@media(max-width:860px){main{grid-template-columns:1fr}#form{border:0}#tabs{display:block}
+ body:not(.see) #view,body.see #form{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Editor do site</h1><span id="state" role="status">Carregando…</span>
+  <button id="tabs">Ver site</button>
+  <button id="undo" disabled>Desfazer</button>
+  <button id="reset" disabled>Descartar tudo</button>
+  <button id="pub" class="go" disabled>Publicar</button>
+</header>
+<main>
+  <div id="form"></div>
+  <div id="view">
+    <div class="bar"><span>Clique em um texto do site para editá-lo</span><button id="pc" aria-pressed="true">Computador</button><button id="cel" aria-pressed="false">Celular</button></div>
+    <div id="stage"><iframe id="frame" title="Prévia do site"></iframe></div>
+  </div>
+</main>
+<dialog id="dlg"></dialog>
+
+<script>
+{
+const REPO='Feraul/Feraul.github.io',BRANCH='main',GH=`https://github.com/${REPO}`;
+const KEY='editor-site-rascunho',$=i=>document.getElementById(i);
+
+// Nomes em português. O que não estiver aqui aparece com o nome do data.js.
+const L={
+ group:'Nome do grupo',shortName:'Nome curto',institution:'Instituição',city:'Cidade',mission:'Missão',tagline:'Frase de apoio',
+ highlights:'Destaques',research:'Pesquisa e aplicações',methods:'Métodos',news:'Notícias',opportunities:'Vagas e bolsas',partners:'Parceiros',
+ name:'Nome',logos:'Instituições no topo',welcomeTitle:'Frase de abertura',welcomeText:'Texto de abertura',photo:'Foto',about:'Sobre mim',
+ details:'Detalhes do perfil',email:'E-mail',links:'Perfis acadêmicos',summary:'Resumo',keywords:'Palavras-chave',simulations:'Simulações em vídeo',
+ simulationsNote:'Aviso acima dos vídeos',figures:'Figuras dos artigos',software:'Software',teaching:'Ensino',publications:'Publicações',talks:'Congressos',people:'Equipe',
+ title:'Título',text:'Texto',authors:'Autores',year:'Ano',venue:'Revista ou evento',doi:'DOI',link:'Link',url:'Link',file:'Arquivo PDF',files:'Materiais para baixar',
+ image:'Imagem',video:'Vídeo',poster:'Imagem de capa do vídeo',wide:'Ocupar a largura toda',equation:'Equação em LaTeX',note:'Observação',caption:'Legenda',reference:'Referência',
+ role:'Função',topic:'Tema',course:'Disciplina',where:'Onde',label:'Rótulo',value:'Valor',points:'Pontos',capabilities:'Recursos',language:'Linguagem',cite:'Como citar',
+ date:'Data',status:'Situação',type:'Tipo',featured:'Em destaque',module:'Módulo do FlowSim',phasekey:'phasekey',tags:'Etiquetas'};
+const HELP={doi:'Só o código, por exemplo 10.1016/j.jcp.2024.112759',date:'No formato AAAA-MM-DD',status:'open (aberta) ou closed (encerrada)',type:'journal, conference ou thesis',
+ equation:'Com uma barra só, como no artigo: \\nabla \\cdot \\vec{v}'};
+// "group" dentro de uma pessoa é a categoria dela.
+const label=(k,path)=>k==='group'&&path.length>1?'Categoria':L[k]||k;
+const help=(k,path)=>k==='group'&&path.length>1?'lead, researcher, phd, msc, undergrad ou alumni':HELP[k];
+const MODEL={people:{name:'',role:'',topic:'',photo:'',link:''},news:{date:'',title:'',text:'',link:''},files:{name:'',url:''},talks:{year:new Date().getFullYear(),title:'',venue:'',url:'',file:''},
+ logos:{name:'',note:'',image:'',url:''},links:{name:'',url:''},figures:{image:'',caption:'',reference:''},opportunities:{title:'',text:'',status:'open',link:''},partners:{name:'',url:''},
+ publications:{year:new Date().getFullYear(),title:'',authors:'',venue:'',doi:''},teaching:{course:'',where:'',text:'',files:[]}};
+const FOLDER={image:['images','image/*'],photo:['images','image/*'],poster:['images','image/*'],video:['videos','video/mp4,video/webm'],file:['files','.pdf']};
+const TEXTS=['about','summary','keywords','tags','points','capabilities'];
+
+let base,data,page,hist=[],files={},timer,lastPath='',shown=false;
+const clone=x=>JSON.parse(JSON.stringify(x)),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const at=(o,p)=>p.reduce((x,k)=>x[k],o);
+const el=(t,p={},...c)=>{const n=Object.assign(document.createElement(t),p);n.append(...c);return n};
+const id=p=>'f-'+p.join('-');
+const store=(v)=>{try{v?localStorage.setItem(KEY,v):localStorage.removeItem(KEY)}catch(x){}};
+
+// ---------- Ler o site ----------
+const parse=t=>new Function(t+'\n;return SITE')();
+async function get(url,opt){const r=await fetch(url,{cache:'no-store',...opt});if(!r.ok)throw Error(r.status);return r.text()}
+async function start(){
+  if(location.protocol==='file:'){$('state').textContent='Abra pelo endereço feraul.github.io/editor.html';
+    $('form').innerHTML='<p>Aberto direto do computador, o navegador não deixa o editor ler o site. Use <a href="https://feraul.github.io/editor.html">feraul.github.io/editor.html</a>.</p>';return}
+  // Direto do GitHub, para nunca partir de uma cópia antiga do cache.
+  const api=f=>get(`https://api.github.com/repos/${REPO}/contents/${f}?ref=${BRANCH}`,{headers:{Accept:'application/vnd.github.raw+json'}});
+  let text;try{[text,page]=await Promise.all([api('data.js'),api('index.html')])}
+  catch(x){[text,page]=await Promise.all([get('data.js'),get('index.html')])}
+  base=parse(text);data=clone(base);
+  let d;try{d=JSON.parse(localStorage.getItem(KEY))}catch(x){}
+  if(d&&d.data&&!same(d.data,base)){
+    if(same(d.base,base))data=d.data;
+    else{const w=await ask('Há um rascunho antigo','O site mudou no GitHub depois que este rascunho foi feito. Se continuar com ele, essas mudanças mais novas serão perdidas ao publicar.','Usar o site atual','Continuar o rascunho');if(w==='b')data=d.data;else store()}
+  }
+  draw();show();mark();
+}
+function ask(t,p,a,b){return new Promise(ok=>{const D=$('dlg');D.replaceChildren(el('h2',{textContent:t}),el('p',{textContent:p}),el('div',{className:'end'},
+  el('button',{textContent:b,onclick:()=>D.close('b')}),el('button',{textContent:a,className:'go',onclick:()=>D.close('a')})));D.returnValue='';D.onclose=()=>ok(D.returnValue);D.showModal()})}
+
+// ---------- Mudanças ----------
+function keep(path){const k=path.join('.');if(k!==lastPath||!path.length){hist.push(JSON.stringify(data));if(hist.length>100)hist.shift()}lastPath=k}
+function set(path,v){keep(path);at(data,path.slice(0,-1))[path.at(-1)]=v;after()}
+function change(fn){keep([]);fn();draw();after()}
+function after(){store(JSON.stringify({base,data}));mark();clearTimeout(timer);timer=setTimeout(show,350)}
+function mark(){const d=!same(base,data);$('state').textContent=d?'Rascunho guardado neste navegador, ainda não publicado':'Igual ao site publicado';$('pub').disabled=$('reset').disabled=!d;$('undo').disabled=!hist.length}
+
+// ---------- Formulário, montado a partir do próprio data.js ----------
+const openSet=()=>new Set([...document.querySelectorAll('#form details[open]')].map(d=>d.dataset.p));
+function draw(){const o=openSet(),y=$('form').scrollTop;const groups=[],plain=[];
+  for(const k of Object.keys(data))(data[k]!==null&&typeof data[k]==='object'?groups:plain).push(k);
+  const g=el('details',{open:!shown||o.has('_')},el('summary',{textContent:'Textos principais'}),el('div',{className:'b'},...plain.map(k=>field([k]))));g.dataset.p='_';
+  $('form').replaceChildren(g,...groups.map(k=>box([k])));shown=true;
+  document.querySelectorAll('#form details').forEach(d=>{if(o.has(d.dataset.p))d.open=true});$('form').scrollTop=y}
+const title=v=>{if(typeof v==='string')return v;const t=v.title||v.name||v.course||v.label||v.value||v.caption||'';return (v.year?v.year+'  ':'')+(t||'(novo item, preencha)')};
+function box(path){const v=at(data,path),k=path.at(-1),list=Array.isArray(v);
+  const s=el('summary',{},label(k,path));if(list)s.append(' ',el('small',{textContent:v.length?`(${v.length})`:'(vazio, não aparece no site)'}));
+  const b=el('div',{className:'b'});const d=el('details',{},s,b);d.dataset.p=path.join('.');
+  if(!list){b.append(...Object.keys(v).map(x=>any([...path,x])));return d}
+  const text=v.length?typeof v[0]==='string':TEXTS.includes(k)&&!MODEL[k];
+  // Publicações, congressos e notícias novas entram no começo; o resto, no fim.
+  const top=['publications','talks','news'].includes(k);
+  const add=el('button',{className:'add',textContent:'+ Adicionar',onclick:()=>{const i=top?0:v.length;change(()=>v.splice(i,0,text?'':blank(k,v)));reveal([...path,i])}});
+  if(top)b.append(add,el('div',{style:'height:10px'}));
+  v.forEach((x,i)=>b.append(text?line(path,i):item(path,i)));
+  if(!top)b.append(add);return d}
+function blank(k,v){const o={};for(const x of v.length?v:[MODEL[k]||{title:'',text:''}])for(const[q,z]of Object.entries(x))if(!(q in o))o[q]=q==='year'?(typeof z==='number'?new Date().getFullYear():String(new Date().getFullYear())):Array.isArray(z)?[]:typeof z==='boolean'?false:typeof z==='number'?'':'';return o}
+const move=(a,i,j)=>change(()=>a.splice(j,0,a.splice(i,1)[0]));
+function line(path,i){const a=at(data,path);return el('div',{className:'line'},input([...path,i]),
+  el('button',{textContent:'↑',title:'Subir',ariaLabel:'Subir',disabled:!i,onclick:()=>move(a,i,i-1)}),
+  el('button',{textContent:'×',className:'del',title:'Apagar',ariaLabel:'Apagar',onclick:()=>change(()=>a.splice(i,1))}))}
+function item(path,i){const a=at(data,path),p=[...path,i],s=el('summary',{textContent:title(a[i])});
+  const d=el('details',{},s,el('div',{className:'b'},...Object.keys(a[i]).map(x=>any([...p,x])),el('div',{className:'acts'},
+    el('button',{textContent:'↑ Subir',disabled:!i,onclick:()=>move(a,i,i-1)}),el('button',{textContent:'↓ Descer',disabled:i===a.length-1,onclick:()=>move(a,i,i+1)}),
+    el('button',{textContent:'Duplicar',onclick:()=>change(()=>a.splice(i+1,0,clone(a[i])))}),
+    el('button',{textContent:'Apagar',className:'del',onclick:()=>change(()=>a.splice(i,1))}))));
+  d.dataset.p=p.join('.');d.addEventListener('input',()=>s.textContent=title(at(data,p)));return d}
+const any=p=>{const v=at(data,p);return v!==null&&typeof v==='object'?box(p):field(p)};
+function field(p){const k=p.at(-1),v=at(data,p),h=help(k,p);
+  if(typeof v==='boolean'){const c=el('input',{type:'checkbox',checked:v,id:id(p),onchange:()=>set(p,c.checked)});return el('label',{className:'chk'},c,label(k,p))}
+  const l=el('label',{htmlFor:id(p)},label(k,p));if(h)l.append(el('small',{textContent:h}));
+  const w=el('div',{className:k==='equation'?'eq':''},l),f=FOLDER[k];
+  if(!f){w.append(input(p));return w}
+  const inp=input(p),pick=el('input',{type:'file',accept:f[1],hidden:true,onchange:()=>{const x=pick.files[0];if(!x)return;
+    const clean=x.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w.-]+/g,'-'),dir=k==='poster'?'videos':f[0],to=dir+'/'+clean;
+    files[to]={url:URL.createObjectURL(x),old:x.name,name:clean,dir};inp.value=to;set(p,to)}});
+  w.append(el('div',{className:'pick'},inp,el('button',{textContent:'Escolher…',onclick:()=>pick.click()}),pick));return w}
+function input(p){const v=at(data,p),num=typeof v==='number',long=!num&&(String(v).length>55||/text|title|note|caption|equation|authors|summary|about|mission|tagline|cite/i.test(p.filter(x=>typeof x==='string').at(-1)));
+  const n=el(long?'textarea':'input',{id:id(p),value:v??'',oninput:()=>set(p,num&&/^\d+$/.test(n.value)?+n.value:n.value)});if(long)n.rows=2;return n}
+function reveal(p){for(let i=1;i<=p.length;i++){const d=document.querySelector(`#form details[data-p="${p.slice(0,i).join('.')}"]`);if(d)d.open=true}
+  if(p.length===1&&$(id(p)))document.querySelector('#form details[data-p="_"]').open=true;
+  document.body.classList.remove('see');$('tabs').textContent='Ver site';
+  const t=$(id(p))||document.querySelector(`#form details[data-p="${p.join('.')}"]`);if(!t)return;
+  t.scrollIntoView({block:'center'});const f=t.matches('details')?t.querySelector('input,textarea'):t;f?.focus({preventScroll:true});t.classList.add('hit');setTimeout(()=>t.classList.remove('hit'),1600)}
+
+// ---------- Prévia ----------
+function show(){const F=$('frame'),y=F.contentWindow?.scrollY||0;
+  const d=clone(data);(function sub(o){for(const k in o)if(typeof o[k]==='string'){if(files[o[k]])o[k]=files[o[k]].url}else if(o[k]&&typeof o[k]==='object')sub(o[k])})(d);
+  const code='<script>const SITE='+JSON.stringify(d).replace(/</g,'\\u003c')+'<\/script>';
+  F.onload=()=>{const w=F.contentWindow,D=w.document;D.documentElement.style.scrollBehavior='auto';w.scrollTo(0,y);D.documentElement.style.scrollBehavior='';
+    D.addEventListener('click',v=>{const a=v.target.closest('a');if(a){v.preventDefault();const h=a.getAttribute('href')||'';if(h[0]==='#'){(h.length>1?D.getElementById(h.slice(1)):D.body)?.scrollIntoView();return}}
+      find(v.target)},true)};
+  F.srcdoc=page.replace(/<script src="data\.js[^"]*"><\/script>/,()=>code)}
+// Acha o campo cujo texto é o que foi clicado.
+function find(n){const norm=s=>String(s).replace(/\s+/g,' ').trim().toLowerCase();const src=n.closest('img,video');let q,mode;
+  if(src){mode=1;q=src.getAttribute('src')}else q=norm(n.textContent);if(!q||q.length>1500)return;
+  let best,score=0;(function go(o,p){for(const k in o){const v=o[k],r=[...p,Array.isArray(o)?+k:k];if(v&&typeof v==='object')go(v,r);else if(v!==''&&v!==null&&typeof v!=='boolean'){
+    if(mode){if((files[v]?.url||v)===q)best=r;continue}const t=norm(v);const s=t===q?1e6:t.length>3&&q.includes(t)?t.length/q.length:0;if(s>score){score=s;best=r}}}})(data,[]);
+  if(best)reveal(best)}
+let wide=true;
+function fit(){const S=$('stage'),F=$('frame'),w=wide?1200:390,z=Math.min(1,S.clientWidth/w);F.style.width=w+'px';F.style.height=S.clientHeight/z+'px';F.style.transform=`scale(${z})`;F.style.left=Math.max(0,(S.clientWidth-w*z)/2)+'px'}
+new ResizeObserver(fit).observe($('stage'));
+for(const[b,v]of[['pc',true],['cel',false]])$(b).onclick=()=>{wide=v;$('pc').ariaPressed=v;$('cel').ariaPressed=!v;fit()};
+$('tabs').onclick=()=>{const s=document.body.classList.toggle('see');$('tabs').textContent=s?'Voltar a editar':'Ver site'};
+
+// ---------- Gerar o data.js e publicar ----------
+function write(){const key=k=>/^[A-Za-z_$][\w$]*$/.test(k)?k:JSON.stringify(k);
+  const js=(v,n)=>{const t='  '.repeat(n);if(v===null||typeof v!=='object')return JSON.stringify(v);
+    if(Array.isArray(v))return v.length?`[\n${v.map(x=>t+'  '+js(x,n+1)).join(',\n')},\n${t}]`:'[]';
+    const e=Object.entries(v);return e.length?`{\n${e.map(([k,x])=>`${t}  ${key(k)}: ${js(x,n+1)}`).join(',\n')},\n${t}}`:'{}'};
+  return `/* =====================================================================
+   CONTEÚDO DO SITE
+   O jeito mais fácil de mudar é pelo editor, em
+   https://feraul.github.io/editor.html
+   Também dá para editar à mão. Uma lista vazia, como people: [], faz o
+   bloco sumir. Nas equações, cada barra invertida é escrita em dobro.
+   ===================================================================== */
+
+const SITE = {
+
+${Object.entries(data).map(([k,v])=>`  // ${L[k]||k}\n  ${key(k)}: ${js(v,1)},`).join('\n\n')}
+
+};
+`}
+const copy=async()=>{try{await navigator.clipboard.writeText(write());return true}catch(x){return false}};
+$('pub').onclick=async()=>{
+  const ok=await copy(),D=$('dlg'),txt=JSON.stringify(data),up=Object.entries(files).filter(([p])=>txt.includes(JSON.stringify(p))),ol=el('ol');
+  for(const dir of new Set(up.map(([,f])=>f.dir))){const fs=up.filter(([,f])=>f.dir===dir).map(([,f])=>f);
+    const li=el('li',{},`Envie primeiro para a pasta ${dir}: ${fs.map(f=>f.name).join(', ')}. Arraste para a página e clique em Commit changes.`);
+    const ren=fs.filter(f=>f.old!==f.name);if(ren.length)li.append(el('br'),el('b',{textContent:'Antes de enviar, renomeie '+ren.map(f=>`“${f.old}” para “${f.name}”`).join(' e ')+'.'}));
+    li.append(el('br'),el('a',{className:'btn',target:'_blank',rel:'noopener',href:`${GH}/upload/${BRANCH}/${dir}`,textContent:`Abrir a pasta ${dir}`}));ol.append(li)}
+  const st=el('span',{textContent:ok?'O conteúdo novo já está copiado. ':'O navegador não deixou copiar sozinho. Clique em Copiar de novo. '});
+  const again=el('button',{textContent:'Copiar de novo',onclick:async()=>{st.textContent=await copy()?'Copiado. ':'Não consegui copiar. Use Baixar data.js, abaixo. '}});
+  const p=el('li',{},st,again,el('br'),el('a',{className:'btn',target:'_blank',rel:'noopener',href:`${GH}/edit/${BRANCH}/data.js`,textContent:'Abrir data.js no GitHub'}));
+  const q=el('li');q.innerHTML='Clique dentro do texto, aperte <kbd>Ctrl</kbd>+<kbd>A</kbd> para selecionar tudo e <kbd>Ctrl</kbd>+<kbd>V</kbd> para colar.';
+  const c=el('li',{textContent:'Clique em Commit changes. Em um ou dois minutos o site está atualizado.'});ol.append(p,q,c);
+  const dl=el('button',{textContent:'Baixar data.js',onclick:()=>{const a=el('a',{href:URL.createObjectURL(new Blob([write()],{type:'text/javascript'})),download:'data.js'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}});
+  D.onclose=null;D.replaceChildren(el('h2',{textContent:'Publicar no GitHub'}),ol,el('div',{className:'end'},dl,el('button',{className:'go',textContent:'Fechar',onclick:()=>D.close()})));D.showModal()};
+$('undo').onclick=()=>{if(!hist.length)return;data=JSON.parse(hist.pop());lastPath='';draw();after()};
+$('reset').onclick=async()=>{if(await ask('Descartar as mudanças?','O formulário volta a ficar igual ao site publicado.','Manter meu rascunho','Descartar')==='b'){change(()=>{data=clone(base)});store()}};
+start().catch(x=>{$('state').textContent='Não consegui carregar o site. Recarregue a página.';console.error(x)});
+}
+</script>
+</body>
+</html>
